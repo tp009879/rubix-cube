@@ -133,7 +133,7 @@ const SETS = {
       ['Aa', "x (R' U R') D2 (R U' R') D2 R2 x'", '', { grip: 'D2 is a double pull from the left hand while the right hand stays still.' }],
       ['Ab', "x (R2 D2) (R U R') D2 (R U' R) x'", '', { grip: 'This is Aa played backwards. Learn them on different days.' }]
     ]],
-    ['R and F: one bar or one headlight', [
+    ['R and F: a bar or headlights', [
       ['Ra', "(R U' R' U') (R U R D) (R' U' R D') (R' U2 R')", '', { grip: 'D from the left ring finger, D\' from the right ring finger.' }],
       ['Rb', "(R2 F) (R U R U') (R' F' R) (U2 R' U2 R)", '', { grip: 'The two U2 turns near the end are double flicks with the same hand.' }],
       ['F', "(R' U' F') (R U R' U') (R' F) (R2 U' R' U') (R U R' U R)", '', { grip: 'There is a T algorithm hiding in the middle. Start with the thumb underneath.' }]

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cube Coach</title>
-<meta name="claude:search" content="A phone app that coaches a 3x3 Rubik's cube solver from the beginner's method to CFOP, stage by stage: cross, F2L basics, all 41 F2L cases, 2-look OLL and PLL, lookahead. It has short lessons, a 3D cube that plays each algorithm, drills with setup scrambles, quizzes, a test per stage, a daily 20-minute practice and split times. Pink mat behind a black cube, light and dark. Also: speedcubing trainer, CFOP tutor.">
+<meta name="claude:search" content="A phone app that coaches a 3x3 Rubik's cube solver from the beginner's method to CFOP, stage by stage: cross, F2L basics, all 41 F2L cases, 2-look OLL and PLL, lookahead, full PLL, full OLL. It has short lessons, a 3D cube that plays each algorithm, drills with setup scrambles, quizzes, a test per stage, a daily 20-minute practice and split times. Pink mat behind a black cube, light and dark. Also: speedcubing trainer, CFOP tutor.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cube Coach">
 <style>
@@ -124,7 +124,7 @@ ol.st{padding-left:22px;margin:0 0 12px}ol.st li{margin:7px 0}
 </nav>
 <script>
 {
-const READY = 5, SELF_URL = "https://claude.ai/artifact/JcGxqmXAn1sHBFSjjCELdc";
+const READY = 7, SELF_URL = "https://claude.ai/artifact/JcGxqmXAn1sHBFSjjCELdc";
 // Sticker-based 3x3 simulator, reused from Cube Timer. x=right, y=up, z=front.
 const FACES = { U: [0, 1, 0], D: [0, -1, 0], R: [1, 0, 0], L: [-1, 0, 0], F: [0, 0, 1], B: [0, 0, -1] };
 function solved() {
@@ -208,9 +208,9 @@ function scramble(len = 20) {
   }
   return out.join(' ');
 }
-// rewrite an alg without whole-cube turns, so a setup never asks you to change your grip on the colours
+// rewrite a setup without whole-cube turns, ending with the colours held exactly as the alg starts
 function derotate(alg) {
-  const out = [], turns = [];
+  const out = [], turns = parse(alg).filter(m => 'xyz'.includes(m[0])).reverse().map(([k, n]) => [k, 4 - n]);
   for (const [k, n] of parse(alg)) {
     if ('xyz'.includes(k)) { turns.push([k, n]); continue; }
     const slice = { M: 'L', E: 'D', S: 'F' }[k];
@@ -358,7 +358,7 @@ const SETS = {
       ['Aa', "x (R' U R') D2 (R U' R') D2 R2 x'", '', { grip: 'D2 is a double pull from the left hand while the right hand stays still.' }],
       ['Ab', "x (R2 D2) (R U R') D2 (R U' R) x'", '', { grip: 'This is Aa played backwards. Learn them on different days.' }]
     ]],
-    ['R and F: one bar or one headlight', [
+    ['R and F: a bar or headlights', [
       ['Ra', "(R U' R' U') (R U R D) (R' U' R D') (R' U2 R')", '', { grip: 'D from the left ring finger, D\' from the right ring finger.' }],
       ['Rb', "(R2 F) (R U R U') (R' F' R) (U2 R' U2 R)", '', { grip: 'The two U2 turns near the end are double flicks with the same hand.' }],
       ['F', "(R' U' F') (R U R' U') (R' F) (R2 U' R' U') (R U R' U R)", '', { grip: 'There is a T algorithm hiding in the middle. Start with the thumb underneath.' }]
@@ -863,7 +863,7 @@ function save() { S.u = Date.now(); local(); pushDoc(); }
 let DB = null, BASE = '', solvesReady = false, docReady = false, docBusy = false, docT = 0; const busy = new Set();
 let syncMsg = 'Saved on this device only';
 const setSync = t => { syncMsg = t; const e = $('#sync'); if (e) e.textContent = t; };
-const progress = () => { const { solves, del, ...rest } = S; return rest; };
+const progress = () => { const { solves, del, draft, ...rest } = S; return rest; };
 function pushDoc() {
   if (!DB || !docReady) return; clearTimeout(docT);
   docT = setTimeout(function go() { if (docBusy) { docT = setTimeout(go, 400); return; } docBusy = true; const u = S.u;
@@ -887,7 +887,11 @@ function mergeSolves(snap) {
 }
 function mergeDoc(snap) {
   const cache = !!(snap.metadata && snap.metadata.fromCache), v = snap.exists ? snap.data() : null;
-  if (v && (v.u || 0) > S.u) { try { const j = JSON.parse(v.j); if (j && j.v === 1) { const was = S.placed; S = Object.assign(fresh(), j, { solves: S.solves, del: S.del }); local(); SC = schemeFor(S.cross); if (!was && S.placed && curV && curV.v === 'start') go('today'); else soft(); } } catch (e) {} }
+  let j = null; try { j = v && JSON.parse(v.j); if (!j || j.v !== 1) j = null; } catch (e) {}
+  // first answer from the account on a device that has only just been set up: keep the account's progress
+  const early = j && j.placed && !docReady && !cache && !S.redo && (!S.placed || S.placed > j.placed);
+  if (early && S.u >= (v.u || 0)) { const l = S; j = { ...j, u: Date.now(), cs: { ...l.cs, ...j.cs }, pass: { ...l.pass, ...j.pass }, days: [...new Set([...(j.days || []), ...l.days])].sort() }; for (const k in l.cs) if (j.cs[k].n < l.cs[k].n) j.cs[k] = l.cs[k]; }
+  if (j && (early || (v.u || 0) > S.u)) { { { const was = S.placed; S = Object.assign(fresh(), j, { solves: S.solves, del: S.del }); local(); SC = schemeFor(S.cross); if (!was && S.placed && curV && curV.v === 'start') go('today'); else soft(); } } }
   if (!cache) { docReady = true; if (S.u > ((v && v.u) || 0)) pushDoc(); }
 }
 (async () => {
@@ -978,7 +982,7 @@ const IC = { play: I('<path d="M7 4.5v15l12-7.5z"/>', 1), pause: I('<path d="M8 
 let bin = []; const onLeave = f => bin.push(f);
 const SPEEDS = [['Slow', 950], ['Medium', 520], ['Fast', 230]];
 function player(host, o) {
-  const st0 = apply(solved(), o.setup || invert(o.alg)), groups = [], mv = []; let loose = null;
+  const st0 = apply(solved(), o.setup || derotate(invert(o.alg))), groups = [], mv = []; let loose = null;
   const re = /\(([^)]*)\)|([^()\s]+)/g; let m; while ((m = re.exec(o.alg))) { const l = parse(m[1] || m[2]); if (m[1]) { groups.push(l); loose = null; } else { if (!loose) groups.push(loose = []); loose.push(...l); } } groups.forEach(g => mv.push(...g));
   let i = 0, playing = false, tok = 0, n = 0; const [y, p] = o.view || viewFor(o.k, o.slot);
   host.innerHTML = `<div class="mat"><canvas role="img" aria-label="3D cube. Drag to turn it."></canvas><div class="cap" aria-live="polite"></div><div class="views"><button data-w="b">Back</button><button data-w="u">${o.k === 'cross' ? 'Under' : 'Top'}</button><button data-w="r">Front</button></div></div>
@@ -1029,6 +1033,10 @@ function testResult(t, ok) { S.tests[t.id] = [...(S.tests[t.id] || []), ok ? 1 :
 function checkPass(s) { if (s && !passed(s.n) && s.tests.every(t => testState(t).ok)) { S.pass[s.n] = { at: Date.now(), how: 'test' }; S.today = S.today && { ...S.today, stale: 1 }; save(); return true; } return false; }
 const dots = t => { const { r } = testState(t); return `<div class="dots" role="img" aria-label="${r.filter(Boolean).length} passed of the last ${r.length} tries">${Array.from({ length: t.n }, (_, i) => r[i] === undefined ? '<i></i>' : r[i] ? '<i class="y">✓</i>' : '<i class="x">✕</i>').join('')}</div>`; };
 function testLine(t) { const x = testState(t); if (t.kind === 'auto') return x.v == null ? `${x.have} of 5 timed solves so far.` : `Your average is ${ft(x.v, 1)} s.`; return `${x.hit} of ${t.k} needed, from your last ${t.n} tries.`; }
+
+/* ---------- a tap on a timer must never also press whatever appears under the finger ---------- */
+let quiet = 0; const hush = () => { quiet = performance.now() + 380; };
+document.addEventListener('click', e => { if (e.detail && performance.now() < quiet) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* ---------- router ---------- */
 const app = $('#main'), VIEW = {};
@@ -1150,7 +1158,7 @@ function caseDrill({ stage, one, test }) {
     $$('[data-sl]').forEach(b => b.onclick = () => { S.slot = b.dataset.sl; save(); next(); }); $$('[data-mx]').forEach(b => b.onclick = () => { S.mix = b.dataset.mx === '1'; save(); next(); }); $$('[data-sc]').forEach(b => b.onclick = () => { scope = b.dataset.sc; next(); });
     if ($('#hint')) $('#hint').onclick = () => { if (st === 'run') { cancelAnimationFrame(raf); st = 'over'; } reveal(true); }; if ($('#skip')) $('#skip').onclick = next;
     $('#tp').onpointerdown = e => { e.preventDefault(); tap(); }; $('#tp').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) tap(); } }; };
-  const tap = () => { if (st === 'wait') { st = 'run'; t0 = performance.now(); $('#tp').classList.add('run'); $('#tn').textContent = 'Tap when it is done'; const f = () => { $('#tt').textContent = ft(performance.now() - t0); raf = requestAnimationFrame(f); }; f(); } else if (st === 'run') { ms = performance.now() - t0; if (ms < 250) return; cancelAnimationFrame(raf); st = 'over'; $('#tt').textContent = ft(ms); $('#tp').classList.remove('run'); $('#tn').textContent = test && ms > test.sec * 1000 ? `Over ${test.sec} seconds` : 'Stopped'; ask(); } };
+  const tap = () => { hush(); if (st === 'wait') { st = 'run'; t0 = performance.now(); $('#tp').classList.add('run'); $('#tn').textContent = 'Tap when it is done'; const f = () => { $('#tt').textContent = ft(performance.now() - t0); raf = requestAnimationFrame(f); }; f(); } else if (st === 'run') { ms = performance.now() - t0; if (ms < 250) return; cancelAnimationFrame(raf); st = 'over'; $('#tt').textContent = ft(ms); $('#tp').classList.remove('run'); $('#tn').textContent = test && ms > test.sec * 1000 ? `Over ${test.sec} seconds` : 'Stopped'; ask(); } };
   const ask = () => { $('#res').innerHTML = `<h2>Did it work the first time?</h2><div class="row" style="flex-wrap:nowrap"><button class="good" id="y">Yes</button><button class="bad" id="n">Missed it</button></div>`; $('#res').scrollIntoView({ block: 'end' }); $('#y').onclick = () => done(true); $('#n').onclick = () => done(false); };
   const done = ok => { const hit = ok && (!test || ms <= test.sec * 1000); mark(c, ok, ok ? ms : 0); if (test) testResult(test, hit); reveal(false, ok, hit); };
   const reveal = (hint, ok, hit) => { const t = $('#res'); if (test) $('#th').outerHTML = testHead(test); t.innerHTML = `${hint ? '' : `<h2>${test ? hit ? 'That counts.' : ok ? 'Right, but too slow to count.' : 'This one does not count.' : ok ? 'Good.' : 'It will come back sooner.'}</h2>`}${test ? passBanner(test) : ''}${hint ? '' : `<button class="go wide" id="nx">Next one</button>`}<h3>${esc(say(c.name))}</h3><p class="setup" style="font-size:22px">${esc(f2 ? toSlot(c.alg.replace(/[()]/g, ''), slot) : c.alg)}</p><p class="mut sm">Turn the top first if the case is facing another way.</p><div id="rp" style="margin:0 -16px"></div>`; if ($('#nx')) $('#nx').onclick = next; caseView($('#rp'), c, slot); if (!hint) $('#tp').style.display = 'none'; (hint ? $('h3', t) : t).scrollIntoView({ block: 'start' }); };
@@ -1162,7 +1170,7 @@ function crossDrill(lv, test) {
   const next = () => { for (const f of bin.splice(1)) f(); scr = crossScr(lv); st = 'wait'; app.scrollTop = 0;
     app.innerHTML = `<div class="pad">${test ? testHead(test) : ''}${holdHint()}<p class="setup" id="su">${esc(scr)}</p><p class="mut sm">${START.cross}</p><button class="tp" id="tp"><b class="num" id="tt">15</b><span id="tn">Tap to start planning. You have 15 seconds.</span></button><div id="res"></div>${test ? '' : '<button class="wide" id="skip" style="margin-top:12px">Different one</button>'}</div>`;
     if ($('#skip')) $('#skip').onclick = next; $('#tp').onpointerdown = e => { e.preventDefault(); tap(); }; $('#tp').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) tap(); } }; };
-  const tap = () => { const now = performance.now(); if (st === 'wait') { st = 'plan'; t0 = now; $('#tn').textContent = 'Find all four edges. Tap when you start turning.'; const f = () => { const l = 15 - (performance.now() - t0) / 1000; $('#tt').textContent = l > 0 ? Math.ceil(l) : 'Go'; if (l <= 0) $('#tn').textContent = 'Time is up. Start turning, and tap as you do.'; raf = requestAnimationFrame(f); }; f(); }
+  const tap = () => { hush(); const now = performance.now(); if (st === 'wait') { st = 'plan'; t0 = now; $('#tn').textContent = 'Find all four edges. Tap when you start turning.'; const f = () => { const l = 15 - (performance.now() - t0) / 1000; $('#tt').textContent = l > 0 ? Math.ceil(l) : 'Go'; if (l <= 0) $('#tn').textContent = 'Time is up. Start turning, and tap as you do.'; raf = requestAnimationFrame(f); }; f(); }
     else if (st === 'plan') { if (now - t0 < 300) return; plan = now - t0; st = 'run'; t0 = now; cancelAnimationFrame(raf); $('#tp').classList.add('run'); $('#tn').textContent = 'Count your moves. Tap when the cross is done.'; const f = () => { $('#tt').textContent = ft(performance.now() - t0); raf = requestAnimationFrame(f); }; f(); }
     else if (st === 'run') { if (now - t0 < 250) return; cancelAnimationFrame(raf); st = 'over'; const ms = now - t0; $('#tt').textContent = ft(ms); $('#tp').classList.remove('run'); $('#tn').textContent = plan > 16000 ? 'Planning went over 15 seconds' : 'Stopped'; $('#res').innerHTML = `<h2>How many moves did you use?</h2><p class="mut sm">A half turn counts as one move.</p><div class="opt two" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}" aria-label="${n === 9 ? '9 or more' : n} moves">${n === 9 ? '9+' : n === 2 ? '≤2' : n}</button>`).join('')}</div><button class="wide bad" data-n="99" style="margin-top:10px">The cross was not right</button>`; $('#res').scrollIntoView({ block: 'end' }); $$('[data-n]').forEach(b => b.onclick = () => done(+b.dataset.n, ms)); } };
   const done = (n, ms) => { const s0 = apply(solved(), scr), best = CrossSolver.length(s0), sol = CrossSolver.solve(s0), ok = n <= 8 && plan <= 16000; if (test) testResult(test, ok); S.crossLog = [...(S.crossLog || []), n].slice(-30); save(); if (test) $('#th').outerHTML = testHead(test); $('#tp').style.display = 'none';
@@ -1187,7 +1195,7 @@ function slowDrill(test, two) {
       <button class="tp" id="tp" style="margin-top:14px"><b id="tt">Start</b><span id="tn">One turn per beat. Never stop. Tap to begin.</span></button><div class="row" id="cnt" style="margin-top:12px;flex-wrap:nowrap"><button id="pb">I paused: 0</button><button id="rb">I rotated: 0</button></div><div id="res"></div>${test ? '' : '<button class="wide" id="skip" style="margin-top:12px">Different one</button>'}</div>`;
     const sb = d => { S.beat = Math.max(20, Math.min(160, S.beat + d)); $('#bv').textContent = S.beat; save(); if (st === 'run') beat(); }; $('#bm').onclick = () => sb(-10); $('#bp').onclick = () => sb(10); $('#snd').onchange = e => { S.sound = e.target.checked; save(); click(); }; $('#pb').onclick = () => { pa++; $('#pb').textContent = 'I paused: ' + pa; }; $('#rb').onclick = () => { ro++; $('#rb').textContent = 'I rotated: ' + ro; }; if ($('#skip')) $('#skip').onclick = next; $('#tp').onpointerdown = e => { e.preventDefault(); tap(); }; $('#tp').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) tap(); } }; };
   let on = false; const beat = () => { clearInterval(iv); iv = setInterval(() => { on = !on; const e = $('#tp'); if (!e) return; e.style.outline = on ? '8px solid var(--pop)' : 'none'; click(); }, 60000 / S.beat); };
-  const tap = () => { if (st === 'wait') { st = 'run'; t0 = performance.now(); $('#tp').classList.add('run'); $('#tt').textContent = 'Turn'; $('#tn').textContent = two ? 'Tap when both pairs are in' : 'Tap when all four pairs are in'; click(); beat(); } else if (st === 'run' && performance.now() - t0 > 600) { st = 'over'; clearInterval(iv); const s = (performance.now() - t0) / 1000; $('#tp').style.display = 'none'; $('#res').innerHTML = `<h2>${s.toFixed(0)} seconds</h2><p>Fix the counts above if you missed any, then save.</p><button class="go wide" id="sv">Save it</button>${test ? '<button class="wide bad" id="bd" style="margin-top:10px">I got stuck or broke a pair</button>' : ''}`; $('#sv').onclick = () => done(true); if ($('#bd')) $('#bd').onclick = () => done(false); $('#res').scrollIntoView({ block: 'end' }); } };
+  const tap = () => { hush(); if (st === 'wait') { st = 'run'; t0 = performance.now(); $('#tp').classList.add('run'); $('#tt').textContent = 'Turn'; $('#tn').textContent = two ? 'Tap when both pairs are in' : 'Tap when all four pairs are in'; click(); beat(); } else if (st === 'run' && performance.now() - t0 > 600) { st = 'over'; clearInterval(iv); const s = (performance.now() - t0) / 1000; $('#tp').style.display = 'none'; $('#res').innerHTML = `<h2>${s.toFixed(0)} seconds</h2><p>Fix the counts above if you missed any, then save.</p><button class="go wide" id="sv">Save it</button>${test ? '<button class="wide bad" id="bd" style="margin-top:10px">I got stuck or broke a pair</button>' : ''}`; $('#sv').onclick = () => done(true); if ($('#bd')) $('#bd').onclick = () => done(false); $('#res').scrollIntoView({ block: 'end' }); } };
   const done = ok => { const hit = ok && pa <= 2 && ro <= 1; if (test) { testResult(test, hit); $('#th').outerHTML = testHead(test); } $('#cnt').style.display = 'none'; $('#res').innerHTML = `<h2>${!ok ? 'It does not count.' : hit ? pa === 0 ? 'No pauses at all.' : 'Smooth enough.' : 'Slow the beat down.'}</h2><p>${ok ? `${pa} pause${pa === 1 ? '' : 's'}, ${ro} rotation${ro === 1 ? '' : 's'}. ` : ''}${hit ? pa === 0 ? 'Raise the beat by 10 if the next one goes the same way.' : 'Keep this beat until the pauses go away.' : 'Drop the beat by 10 and look for the next pair earlier.'}</p>${test ? passBanner(test) : ''}<button class="go wide" id="nx">Next one</button>`; $('#nx').onclick = next; save(); };
   next(); return { title: test ? 'No-pause test' : two ? 'Two pairs' : 'Slow F2L', back: 'stage-5' };
 }
@@ -1233,7 +1241,7 @@ VIEW.solve = () => {
   const inspect = () => { st = 'insp'; tI = prevT = performance.now(); zone('15', 'Plan the cross. Tap to start.', '#5a2450'); wake(); const f = () => { const l = 15 - (performance.now() - tI) / 1000; if (l <= -2) { idle(); $('#tp span').textContent = 'Inspection ran past 17 seconds, so it reset.'; return; } $('#zt').textContent = l > 0 ? Math.ceil(l) : '+2'; raf = requestAnimationFrame(f); }; f(); };
   const FILL = ['#1f5fe0', '#c4005f', '#8a5a00'];
   const run = () => { pen = st === 'insp' && performance.now() - tI > 15000 ? 2000 : 0; cancelAnimationFrame(raf); st = 'run'; sp = []; t0 = prevT = performance.now(); zone('0.0', PH[0][1], FILL[0]); wake(); const f = () => { $('#zt').textContent = ft(performance.now() - t0, 1); raf = requestAnimationFrame(f); }; f(); };
-  const tap = () => { const now = performance.now(); if (now - prevT < 350) return; if (st === 'insp') return run(); if (st !== 'run') return; sp.push(Math.round(now - prevT)); prevT = now; if (sp.length === 3) { cancelAnimationFrame(raf); const s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), t: sp[0] + sp[1] + sp[2], pen, at: Date.now(), scr, sp }; S.solves.push(s); last = s.id; const s5 = stageOf(5); if (s5) checkPass(s5); save(); flush(); scr = scramble(20); idle(); return; } $('#zn').style.background = FILL[sp.length]; $('#zx').textContent = PH[sp.length][1]; };
+  const tap = () => { hush(); const now = performance.now(); if (now - prevT < 350) return; if (st === 'insp') return run(); if (st !== 'run') return; sp.push(Math.round(now - prevT)); prevT = now; if (sp.length === 3) { cancelAnimationFrame(raf); const s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), t: sp[0] + sp[1] + sp[2], pen, at: Date.now(), scr, sp }; S.solves.push(s); last = s.id; const s5 = stageOf(5); if (s5) checkPass(s5); save(); flush(); scr = scramble(20); idle(); return; } $('#zn').style.background = FILL[sp.length]; $('#zx').textContent = PH[sp.length][1]; };
   const key = e => { if (e.code === 'Space' && (st === 'run' || st === 'insp')) { e.preventDefault(); if (!e.repeat) tap(); } }; document.addEventListener('keydown', key); onLeave(() => document.removeEventListener('keydown', key));
   idle(); return { title: 'Timed solve', back: 'times' };
 };
@@ -1289,8 +1297,8 @@ VIEW.options = () => {
   bindSw(() => { const y = app.scrollTop; show(); app.scrollTop = y; }); bindImport(); $('#oi').onchange = e => { S.insp = e.target.checked; save(); }; $('#os').onchange = e => { S.sound = e.target.checked; save(); };
   $('#bc').onclick = e => { const t = encode(); $('#bt').style.display = ''; $('#bt').value = t; copy(t, e.target, 'Copy backup code'); };
   $('#rb2').onclick = e => { let j; try { j = decode($('#rt').value); } catch (x) { $('#rm').textContent = 'That code is not complete. Copy the whole thing, starting with CC1.'; return; } if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to replace what is here'; $('#rm').textContent = `This code has ${j.solves.length} solve${j.solves.length === 1 ? '' : 's'} and ${Object.keys(j.cs).length} started cases.`; return; } const keep = new Set(j.solves.map(s => s.id)), gone = S.solves.filter(s => !keep.has(s.id)).map(s => s.id); S = Object.assign(fresh(), j, { del: gone }); SC = schemeFor(S.cross); save(); flush(); go('today'); show(); };
-  $('#rp2').onclick = () => { S.place = { step: 0 }; S.placed = 0; save(); go('start'); };
-  $('#wipe').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to erase everything'; return; } const gone = [...new Set([...S.del, ...S.solves.map(s => s.id)])]; S = fresh(); S.del = gone; SC = schemeFor(S.cross); save(); flush(); go('start'); show(); };
+  $('#rp2').onclick = () => { S.place = { step: 0 }; S.placed = 0; S.redo = 1; save(); go('start'); };
+  $('#wipe').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to erase everything'; return; } const gone = [...new Set([...S.del, ...S.solves.map(s => s.id)])]; S = fresh(); S.del = gone; S.redo = 1; SC = schemeFor(S.cross); save(); flush(); go('start'); show(); };
   return { title: 'Settings', back: S.placed ? 'today' : 'start' };
 };
 
@@ -1314,7 +1322,7 @@ VIEW.start = () => {
   } else {
     const wrong = P.wrong || [], know = (P.know || []).filter(i => !wrong.includes(i)), skip = { 1: P.cross === 2 && P.crossOK, 2: !!P.f2lOK, 4: LLOK && (P.know || []).length === 16 && wrong.length <= 1 }; const first = LIVE.find(s => !skip[s.n] && !passed(s.n)) || LIVE[0];
     app.innerHTML = `<div class="pad"><h1>Start at stage ${first.n}: ${first.title}</h1><p>${esc(first.goal)}</p>${LIVE.map(s => `<div class="li ${skip[s.n] ? 'ok' : s === first ? 'cur' : ''}"><span class="n">${skip[s.n] ? '✓' : s.n}</span><div><b>${s.title}</b><small>${skip[s.n] ? 'You can skip this one' : s === first ? 'Start here' : s.n === 1 ? 'Worth checking' : s.n === 4 && know.length ? know.length + ' of 16 marked as known' : ''}</small></div></div>`).join('')}${know.length ? `<p class="mut sm" style="margin-top:14px">${know.length} last-layer case${know.length > 1 ? 's are' : ' is'} marked as known, so practice starts with the others.</p>` : ''}<div class="stack" style="margin-top:20px"><button class="go" id="fin">Start training</button><button id="re">Answer again</button></div></div>`;
-    $('#re').onclick = () => { S.place = { step: 0 }; save(); show(); }; $('#fin').onclick = () => { for (const n in skip) if (skip[n] && !S.pass[n]) S.pass[n] = { at: Date.now(), how: 'skip' }; for (const i of know) { const c = BY[i]; if (status(c) < 2) S.cs[c.stat] = { b: 3, n: 1, m: 0, t: [] }; } for (const i of wrong) if (BY[i] && !S.cs[BY[i].stat]) S.cs[BY[i].stat] = { b: 0, n: 1, m: 1, t: [] }; S.placed = Date.now(); S.place = { step: 0 }; S.today = null; save(); go('today'); show(); };
+    $('#re').onclick = () => { S.place = { step: 0 }; save(); show(); }; $('#fin').onclick = () => { for (const n in skip) if (skip[n] && !S.pass[n]) S.pass[n] = { at: Date.now(), how: 'skip' }; for (const i of know) { const c = BY[i]; if (status(c) < 2) S.cs[c.stat] = { b: 3, n: 1, m: 0, t: [] }; } for (const i of wrong) if (BY[i] && !S.cs[BY[i].stat]) S.cs[BY[i].stat] = { b: 0, n: 1, m: 1, t: [] }; S.placed = Date.now(); delete S.redo; S.place = { step: 0 }; S.today = null; save(); go('today'); show(); };
   }
   function ask(ids, end, track) { const i = P.r.length; if (i >= ids.length) return end(); question(app, BY[ids[i]], (ok, box) => { P.r.push(ok ? 1 : 0); if (track && !ok) P.wrong = [...(P.wrong || []), ids[i]]; save(); box.innerHTML = `<h2>${ok ? 'Right.' : 'Not that one.'}</h2><button class="go wide" id="nx">Next</button>`; $('#nx').onclick = () => P.r.length >= ids.length ? end() : show(); $('#nx').scrollIntoView({ block: 'end' }); }); }
   return { title: P.step && P.step < 7 ? 'Placement check' : 'Cube Coach', back: null };

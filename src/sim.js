@@ -81,9 +81,9 @@ function scramble(len = 20) {
   }
   return out.join(' ');
 }
-// rewrite an alg without whole-cube turns, so a setup never asks you to change your grip on the colours
+// rewrite a setup without whole-cube turns, ending with the colours held exactly as the alg starts
 function derotate(alg) {
-  const out = [], turns = [];
+  const out = [], turns = parse(alg).filter(m => 'xyz'.includes(m[0])).reverse().map(([k, n]) => [k, 4 - n]);
   for (const [k, n] of parse(alg)) {
     if ('xyz'.includes(k)) { turns.push([k, n]); continue; }
     const slice = { M: 'L', E: 'D', S: 'F' }[k];
