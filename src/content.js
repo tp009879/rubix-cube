@@ -79,7 +79,7 @@ const NOTATION = [
 const MOVEWORDS = { R: 'Right face', L: 'Left face', U: 'Top face', D: 'Bottom face', F: 'Front face', B: 'Back face', r: 'Right two layers', l: 'Left two layers', f: 'Front two layers', M: 'Middle slice', x: 'Whole cube, like R', y: 'Whole cube, like U', z: 'Whole cube, like F' };
 // ---- finger tricks: each move described with the hand that suits the moves around it ----
 const TRIGNAME = { "R U R' U'": 'The basic trigger', "R' F R F'": 'The sledgehammer', "L' U' L U": 'The left-hand trigger', "R U R' U R U2 R'": 'Sune' };
-function fingers(alg) {
+function fingerMoves(alg) { // [{ m: chunk, t: [one line per move] }]
   const chunks = []; const re = /\(([^)]*)\)|([^()\s]+)/g; let m, loose = [];
   const push = () => { if (loose.length) { chunks.push(loose.join(' ')); loose = []; } };
   while ((m = re.exec(alg))) { if (m[1]) { push(); chunks.push(m[1].trim()); } else loose.push(m[2]); } push();
@@ -88,15 +88,18 @@ function fingers(alg) {
   all.forEach(({ mv: [k, n], ci }, i) => { const left = hand(i), H = left ? 'left' : 'right', O = left ? 'right' : 'left', q = n === 3 ? "'" : n === 2 ? '2' : '', nm = k + q; let t;
     if (k === 'R') t = n === 1 ? 'right wrist up' : n === 3 ? 'right wrist down' : 'half turn with the right wrist';
     else if (k === 'L') t = n === 3 ? 'left wrist up' : n === 1 ? 'left wrist down' : 'half turn with the left wrist';
-    else if (k === 'r') t = (n === 1 ? 'right wrist up' : n === 3 ? 'right wrist down' : 'half turn with the right wrist') + ' (two layers)';
-    else if (k === 'l') t = (n === 3 ? 'left wrist up' : n === 1 ? 'left wrist down' : 'half turn with the left wrist') + ' (two layers)';
+    else if (k === 'r') t = (n === 1 ? 'right wrist up' : n === 3 ? 'right wrist down' : 'right wrist half turn') + ' (two layers)';
+    else if (k === 'l') t = (n === 3 ? 'left wrist up' : n === 1 ? 'left wrist down' : 'left wrist half turn') + ' (two layers)';
     else if (k === 'U') t = n === 1 ? 'right index flicks U' : n === 3 ? "left index flicks U'" : `U2 with the ${H} index then middle finger`;
     else if (k === 'D') t = n === 1 ? 'left ring finger pulls D' : n === 3 ? "right ring finger pulls D'" : 'left hand double-pulls D2';
     else if (k === 'F') t = n === 2 ? `two quick pulls for F2` : (n === 1) !== !!left ? `${H} index pulls ${nm}` : `${H} thumb pushes ${nm}`;
     else if (k === 'B') t = n === 2 ? 'two quick pulls behind for B2' : n === 1 ? 'left index reaches behind for B' : "right index reaches behind for B'";
-    else if (k === 'f') t = n === 1 ? 'right hand turns the front two layers for f' : "turn them back for f'";
+    else if (k === 'f') t = n === 1 ? 'right hand turns two layers for f' : "turn them back for f'";
     else if (k === 'M') t = n === 3 ? "ring finger pulls M' from underneath" : n === 2 ? 'ring finger then middle finger for M2' : 'push M down at the front with a thumb';
     else t = k === 'x' ? (n === 1 ? 'roll the front of the cube up (x)' : "roll the cube back down (x')") : k === 'y' ? 'turn the whole cube (y)' : 'turn the whole cube';
     out[ci].t.push(t); });
-  return out.map(o => { const s = o.t.join(', '), nm = TRIGNAME[o.m]; return { m: o.m, t: (nm ? nm + ': ' : '') + (nm ? s : s[0].toUpperCase() + s.slice(1)) + '.' }; });
+  return out;
+}
+function fingers(alg) {
+  return fingerMoves(alg).map(o => { const s = o.t.join(', '), nm = TRIGNAME[o.m]; return { m: o.m, t: (nm ? nm + ': ' : '') + (nm ? s : s[0].toUpperCase() + s.slice(1)) + '.' }; });
 }

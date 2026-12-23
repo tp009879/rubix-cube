@@ -8,7 +8,7 @@ const ymd = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1)
 
 /* ---------- saved progress ---------- */
 const KEY = 'cubecoach.v1';
-const fresh = () => ({ v: 1, u: 0, cross: 'W', speed: 0, insp: true, beat: 50, sound: false, mix: true, slot: 'FR', goal: 20, placed: 0, place: { step: 0 }, pass: {}, tests: {}, cs: {}, read: {}, peek: {}, base: { solve: 38, f2l: 28 }, days: [], today: null, homeTip: 1, solves: [], del: [] });
+const fresh = () => ({ v: 1, u: 0, cross: 'W', speed: 0, auto: true, insp: true, beat: 50, sound: false, mix: true, slot: 'FR', goal: 20, placed: 0, place: { step: 0 }, pass: {}, tests: {}, cs: {}, read: {}, peek: {}, base: { solve: 38, f2l: 28 }, days: [], today: null, homeTip: 1, solves: [], del: [] });
 let S = fresh();
 try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && j.v === 1) S = Object.assign(fresh(), j); } catch (e) {}
 const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -133,6 +133,17 @@ function pairJoined(st, slot) { const [ch, eh] = SLOTS[slot], co = st.filter(s =
 const I = (d, f) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const IC = { play: I('<path d="M7 4.5v15l12-7.5z"/>', 1), pause: I('<path d="M8 5v14M16 5v14"/>'), prev: I('<path d="M15 5l-7 7 7 7"/>'), next: I('<path d="M9 5l7 7-7 7"/>'), reset: I('<path d="M4 4v6h6M5 15a8 8 0 1 0 1.5-8L4 10"/>'), x: I('<path d="M6 6l12 12M18 6L6 18"/>') };
 
+/* ---------- the short video: the case, each move slowly with its finger trick, then full speed ---------- */
+const VTALK = { cross: 'The ringed edges are not home yet', f2l: 'Watch the ringed pair', oll: 'The ringed pieces still need turning', pll: 'The ringed pieces are in the wrong place', track: 'Follow the ringed corner' };
+const VRATE = [1, 1.4, 2], calm = matchMedia('(prefers-reduced-motion:reduce)');
+function clip(alg, mv, groups) {
+  const talk = fingerMoves(alg).flatMap(g => g.t), ends = new Set(); let q = 0; for (const g of groups) ends.add((q += g.length) - 1);
+  const s = []; let len = 0; const add = (d, k, j, m, say) => { s.push({ at: len, d, k, j, m, say }); len += d; };
+  add(2000, 'intro', 0); mv.forEach((m, j) => { add(m[1] === 2 ? 860 : 640, 'slow', j, m, talk[j]); add(ends.has(j) ? 480 : 240, 'gap', j + 1, m, talk[j]); });
+  add(1300, 'mid', mv.length); add(700, 'again', 0); mv.forEach((m, j) => add(m[1] === 2 ? 300 : 215, 'fast', j, m)); add(1100, 'end', mv.length);
+  return { s, len };
+}
+
 /* ---------- player ---------- */
 let bin = []; const onLeave = f => bin.push(f);
 const SPEEDS = [['Slow', 950], ['Medium', 520], ['Fast', 230]];
@@ -140,23 +151,42 @@ function player(host, o) {
   const st0 = apply(solved(), o.setup || derotate(invert(o.alg))), groups = [], mv = []; let loose = null;
   const re = /\(([^)]*)\)|([^()\s]+)/g; let m; while ((m = re.exec(o.alg))) { const l = parse(m[1] || m[2]); if (m[1]) { groups.push(l); loose = null; } else { if (!loose) groups.push(loose = []); loose.push(...l); } } groups.forEach(g => mv.push(...g));
   let i = 0, playing = false, tok = 0, n = 0; const [y, p] = o.view || viewFor(o.k, o.slot);
-  host.innerHTML = `<div class="mat"><canvas role="img" aria-label="3D cube. Drag to turn it."></canvas><div class="cap" aria-live="polite"></div><div class="views"><button data-w="b">Back</button><button data-w="u">${o.k === 'cross' ? 'Under' : 'Top'}</button><button data-w="r">Front</button></div></div>
+  host.innerHTML = `<div class="mat"><canvas role="img" aria-label="3D cube. Drag to turn it."></canvas><div class="cap" aria-live="polite"></div><div class="views"><button data-w="b">Back</button><button data-w="u">${o.k === 'cross' ? 'Under' : 'Top'}</button><button data-w="r">Front</button><b class="mvbig" aria-hidden="true"></b></div>
+      ${mv.length ? '<div class="vid"><p class="say" aria-hidden="true"></p><button data-v="1"></button><input type="range" min="0" max="1000" value="0" aria-label="Move through the video"></div>' : ''}</div>
     <div class="mv">${groups.map(g => `<span>${g.map(q => `<button data-i="${n++}" aria-label="Go to move ${n}">${fmt([q])}</button>`).join('')}</span>`).join('')}</div>
     <div class="ctl"><button data-a="reset" aria-label="Start over">${IC.reset}</button><button data-a="prev" aria-label="Step back">${IC.prev}</button><button data-a="play" class="go"></button><button data-a="next" aria-label="Step forward">${IC.next}</button></div>
     <div class="spd"><div class="seg" role="group" aria-label="Speed">${SPEEDS.map((s, q) => `<button data-s="${q}">${s[0]}</button>`).join('')}</div></div>`;
   const V = new CubeView($('canvas', host), { state: clone(st0), scheme: SC, shift: -.055, yaw: y, pitch: p, look: lookFor(o.k, { st0, alg: o.alg, slot: o.slot, only: o.only, ring: o.ring }) }); onLeave(() => { tok++; V.destroy(); });
   const joined = o.k === 'f2l' && o.slot !== 'two' ? (() => { const s = clone(st0), l = [pairJoined(s, o.slot || 'FR')]; for (const q of mv) { apply(s, [q]); l.push(pairJoined(s, o.slot || 'FR')); } let j = l.length - 1; while (j > 0 && l[j - 1]) j--; return j; })() : -1;
   const at = j => { const s = clone(st0); apply(s, mv.slice(0, j)); return s; };
-  const words = () => { if (o.caption) return o.caption(i, mv.length); if (!i) return 'Start'; if (o.k === 'cross') return CROSS.filter(h => pieceSolved(at(i), h)).length + ' of 4 edges right'; if (i === mv.length) return o.k === 'f2l' ? 'Pair is in' : 'Done'; if (joined >= 0) return i >= joined ? 'Pair joined' : 'Setting up'; return `Move ${i} of ${mv.length}`; };
-  const paint = () => { $('.cap', host).textContent = words(); $$('.mv button', host).forEach((b, q) => { b.className = q === i - 1 ? 'now' : q < i ? 'past' : ''; }); const b = $('[data-a=play]', host); b.innerHTML = playing ? IC.pause + 'Pause' : IC.play + (i >= mv.length ? 'Play again' : 'Play'); $('[data-a=prev]', host).disabled = i <= 0; $('[data-a=next]', host).disabled = i >= mv.length; $$('[data-s]', host).forEach(q => q.classList.toggle('on', +q.dataset.s === S.speed)); };
-  const ms = () => SPEEDS[S.speed][1], stop = () => { tok++; playing = false; V.finish(); };
+  const film = clip(o.alg, mv, groups), states = [clone(st0)]; for (const q of mv) states.push(apply(clone(states[states.length - 1]), [q]));
+  let vid = false, run = false, vt = 0, vs = film.s[0], vraf = 0, seen = false, held = false; const bar = $('.vid input', host);
+  const words = () => { if (o.caption) return o.caption(i, mv.length); if (vid && vs.k === 'intro') return 'The case'; if (vid && vs.k === 'again') return 'Full speed'; if (!i) return 'Start'; if (o.k === 'cross') return CROSS.filter(h => pieceSolved(at(i), h)).length + ' of 4 edges right'; if (i === mv.length) return o.k === 'f2l' ? 'Pair is in' : 'Done'; if (joined >= 0) return i >= joined ? 'Pair joined' : 'Setting up'; return `Move ${i} of ${mv.length}`; };
+  const paintVid = () => { if (!bar) return; const b = $('[data-v]', host), over = vid && !run && vt >= film.len; $('.vid', host).classList.toggle('on', vid);
+    b.innerHTML = vid ? run ? IC.pause : over ? IC.reset : IC.play : `${IC.play}Watch video, ${Math.round(film.len / VRATE[S.speed] / 1000)} seconds`; b.setAttribute('aria-label', !vid ? 'Watch video' : run ? 'Pause the video' : over ? 'Watch the video again' : 'Go on with the video');
+    $('.mvbig', host).textContent = vid && vs.m ? fmt([vs.m]) : ''; $('.say', host).textContent = !vid ? 'Slowly with finger tricks, then full speed' : vs.k === 'intro' ? VTALK[o.k] || 'Watch the whole cube' : vs.say ? cap(vs.say) : vs.k === 'mid' ? 'That was the slow pass' : vs.k === 'end' ? 'Now try it on your cube' : 'The same moves at full speed'; };
+  const paint = () => { $('.cap', host).textContent = words(); paintVid(); $$('.mv button', host).forEach((b, q) => { b.className = q === i - 1 ? 'now' : q < i ? 'past' : ''; }); const b = $('[data-a=play]', host); b.innerHTML = playing || run ? IC.pause + 'Pause' : IC.play + (i >= mv.length ? 'Play again' : 'Play'); $('[data-a=prev]', host).disabled = i <= 0; $('[data-a=next]', host).disabled = i >= mv.length; $$('[data-s]', host).forEach(q => q.classList.toggle('on', +q.dataset.s === S.speed)); };
+  const ms = () => SPEEDS[S.speed][1], stop = () => { tok++; playing = false; V.finish(); if (vid) { vid = run = held = false; cancelAnimationFrame(vraf); V.set(at(i)); } };
+  // every video frame is worked out from the time alone, so dragging the bar always shows the right cube
+  const ease = u => u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2;
+  const seek = t => { vt = Math.max(0, Math.min(film.len, t)); let a = film.s.length - 1; while (a && film.s[a].at > vt) a--; const g = film.s[a], u = Math.min(1, (vt - g.at) / g.d), turning = g.k === 'slow' || g.k === 'fast', hump = Math.sin(Math.PI * u), under = o.k === 'cross' ? -58 : 0;
+    V.frame(states[g.j], turning ? g.m : null, ease(u), g.k === 'intro' ? [38 * Math.sin(2 * Math.PI * u) * hump, 0] : g.k === 'mid' ? [0, under * hump * hump] : g.k === 'end' ? [0, under * ease(Math.min(1, u * 1.6))] : null);
+    bar.value = Math.round(vt / film.len * 1000); const now = turning ? g.j + 1 : g.j; if (g !== vs || now !== i) { vs = g; i = now; paint(); } };
+  const pauseVid = () => { run = false; cancelAnimationFrame(vraf); paint(); };
+  const openVid = () => { if (!vid) { stop(); vid = true; vt = 0; } V.glide = null; vs = null; seen = true; held = false; };
+  const watch = () => { if (!bar) return; openVid(); if (vt >= film.len) vt = 0; run = true; seek(vt); let last = null; cancelAnimationFrame(vraf);
+    const f = now => { if (!run) return; if (last !== null) seek(vt + Math.min(100, now - last) * VRATE[S.speed]); last = now; if (vt >= film.len) pauseVid(); else vraf = requestAnimationFrame(f); }; vraf = requestAnimationFrame(f); };
+  if (bar) { bar.oninput = () => { const t = bar.value / 1000 * film.len; if (run) { run = false; cancelAnimationFrame(vraf); } openVid(); seek(t); };
+    // starts by itself once it is on screen, and waits while it is scrolled away
+    const io = new IntersectionObserver(l => { const r = l[l.length - 1].intersectionRatio; if (r < .3) { if (run) { pauseVid(); held = true; } } else if (r > .75 && (held || (!seen && !playing && S.auto && !calm.matches))) watch(); }, { threshold: [0, .3, .76, 1] });
+    io.observe($('canvas', host)); onLeave(() => { io.disconnect(); run = false; cancelAnimationFrame(vraf); }); }
   const fwd = () => { const q = mv[i]; i++; const pr = V.move(q, ms()); paint(); return pr; };
   const play = async () => { stop(); if (i >= mv.length) { i = 0; V.set(clone(st0)); } playing = true; const my = ++tok; paint(); await sleep(150); while (my === tok && i < mv.length) { await fwd(); if (my !== tok) return; await sleep(ms() * .3); } if (my === tok) { playing = false; paint(); } };
   const jump = j => { stop(); i = j; V.set(at(j)); paint(); };
-  host.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !host.contains(b)) return; const d = b.dataset;
-    if (d.a === 'play') { if (playing) { stop(); paint(); } else play(); } else if (d.a === 'next') { stop(); if (i < mv.length) fwd(); } else if (d.a === 'prev') { stop(); if (i > 0) { i--; const [k, c] = mv[i]; V.move([k, (4 - c) % 4], ms()); paint(); } } else if (d.a === 'reset') jump(0);
+  host.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !host.contains(b)) return; const d = b.dataset; seen = true;
+    if (d.v || (d.a === 'play' && vid && vt < film.len)) { if (run) { pauseVid(); held = false; } else watch(); } else if (d.a === 'play') { if (playing) { stop(); paint(); } else play(); } else if (d.a === 'next') { stop(); if (i < mv.length) fwd(); } else if (d.a === 'prev') { stop(); if (i > 0) { i--; const [k, c] = mv[i]; V.move([k, (4 - c) % 4], ms()); paint(); } } else if (d.a === 'reset') jump(0);
     else if (d.i) jump(+d.i + 1); else if (d.s) { S.speed = +d.s; save(); paint(); } else if (d.w) V.view(...(d.w === 'r' ? [y, p] : d.w === 'b' ? [y + 180, p] : o.k === 'cross' ? [y, -40] : [y, 75])); });
-  paint(); return { play, V, stop };
+  paint(); return { play, V, stop, watch };
 }
 const caseView = (host, c, slot) => player(host, { alg: slot && c.sk === 'f2l' ? toSlot(c.alg, slot) : c.alg, k: c.kind, slot: c.sk === 'f2l' ? slot || 'FR' : c.slot, only: c.only });
 
@@ -283,12 +313,13 @@ VIEW.case = id => {
       ${c.kind === 'pll' && c.sk !== 'pc' ? `<h2>What to look for</h2><p>${esc(pllClues(c))}</p>` : ''}${rate(c) ? `<p class="mut sm">Comes up about ${rate(c)} solves.</p>` : ''}
       ${isLL(c) ? `<div style="max-width:170px">${thumb(c)}</div>` : ''}
       <h2>Finger tricks</h2><ul class="fi">${fingers(chunks).map(f => `<li><b>${esc(f.m)}</b>${esc(f.t)}</li>`).join('')}</ul>${c.x.grip ? `<p style="margin-top:12px">${esc(c.x.grip)}</p>` : c.kind === 'f2l' ? '<p style="margin-top:12px">Start with both thumbs on the front. Do not shift your grip until the pair is in.</p>' : ''}
-      ${c.x.alt && slot === 'FR' ? `<h2>Another way</h2><p class="setup" style="font-size:21px">${esc(c.x.alt)}</p><p class="mut sm">Same case, checked the same way. Use whichever feels smoother.</p>` : ''}
+      ${c.x.alt && slot === 'FR' ? `<h2>Another way</h2><p class="setup" style="font-size:21px">${esc(c.x.alt)}</p><p class="mut sm">Same case, checked the same way. Use whichever feels smoother.</p><button class="wide" id="aw">${IC.play}Watch this way</button>` : ''}
       <h2>Set it up on your cube</h2>${holdHint()}<p class="setup" id="su">${esc(setupList(c, slot)[0])}</p><p class="mut sm">${START[c.sk]}</p>
       <div class="stack"><button class="go" id="did">I can do it. Drill this one</button><button id="kn">${status(c) === 2 ? 'Known. Tap to put it back to Learning' : 'I already know this one'}</button></div>
       ${r ? `<p class="mut sm num" style="margin-top:12px">${STW[status(c)]}. Tried ${r.n} time${r.n > 1 ? 's' : ''}, missed ${r.m}.${r.t && r.t.length ? ` Recent average ${ft(mean(r.t))} s.` : ''}</p>` : ''}
       <div class="row" style="margin-top:20px;flex-wrap:nowrap"><button ${at ? `data-go="case-${list[at - 1].id}"` : 'disabled'}>Previous</button><button ${at < list.length - 1 ? `data-go="case-${list[at + 1].id}"` : 'disabled'}>Next case</button></div></div>`;
-    player($('#pl'), { alg: chunks, k: c.kind, slot: c.sk === 'f2l' ? slot : c.slot, only: c.only });
+    const show1 = alg => player($('#pl'), { alg, k: c.kind, slot: c.sk === 'f2l' ? slot : c.slot, only: c.only }); let pl = show1(chunks), other = false;
+    if ($('#aw')) $('#aw').onclick = () => { other = !other; pl.stop(); pl.V.destroy(); $('#pl').replaceWith($('#pl').cloneNode(false)); pl = show1(other ? c.x.alt : chunks); $('#aw').innerHTML = IC.play + (other ? 'Watch the main way' : 'Watch this way'); app.scrollTop = 0; pl.watch(); };
     $$('[data-sl]').forEach(b => b.onclick = () => { slot = b.dataset.sl; draw(); }); $('#did').onclick = () => { if (!status(c)) { S.cs[c.stat] = { b: 1, n: 0, m: 0, t: [] }; save(); } go('drill-' + c.id); }; $('#kn').onclick = () => { const q = S.cs[c.stat] || { n: 0, m: 0, t: [] }; q.b = status(c) === 2 ? 1 : 3; S.cs[c.stat] = q; save(); const y = app.scrollTop; draw(); app.scrollTop = y; }; };
   draw(); return { title: SETS[c.sk].title, back: 'stage-' + s.n };
 };
@@ -443,13 +474,13 @@ const importBox = () => `<p class="sm">Cube Timer keeps its times where this pag
 const bindImport = cb => { $('#itx').oninput = e => { S.draft = e.target.value.slice(0, 20000); local(); }; $('#ibt').onclick = () => { const l = readTimes($('#itx').value); if (!l.length) { $('#ims').textContent = 'No times found in that text. Each line should start with a time, such as 38.42.'; return; } const n = addTimes(l); $('#itx').value = ''; delete S.draft; local(); $('#ims').textContent = n ? `Added ${n} time${n > 1 ? 's' : ''}.` : 'Those times are already here.'; if (cb) cb(); }; };
 VIEW.options = () => {
   app.innerHTML = `<div class="pad"><h1>Settings</h1><h2>Cross color</h2><p class="mut sm">The cross goes on the bottom. Every cube, setup and hint switches to match.</p>${swatches()}<div style="margin-top:12px">${holdHint()}</div>
-    <label class="fld">15-second inspection in timed solves<input type="checkbox" id="oi" ${S.insp ? 'checked' : ''}></label><label class="fld">Click sound in slow solves<input type="checkbox" id="os" ${S.sound ? 'checked' : ''}></label>
+    <label class="fld">15-second inspection in timed solves<input type="checkbox" id="oi" ${S.insp ? 'checked' : ''}></label><label class="fld">Videos start by themselves<input type="checkbox" id="oa" ${S.auto ? 'checked' : ''}></label><label class="fld">Click sound in slow solves<input type="checkbox" id="os" ${S.sound ? 'checked' : ''}></label>
     <h2>Home Screen</h2><button class="wide" data-go="home">How to add this app</button>
     <h2>Bring in Cube Timer times</h2>${importBox()}
     <h2>Backup code</h2><p class="mut sm"><span id="sync">${esc(syncMsg)}</span>. A backup code is a second copy you can keep in Notes.</p><button class="go wide" id="bc">Copy backup code</button><textarea id="bt" readonly aria-label="Your backup code" style="margin-top:10px;display:none"></textarea>
     <h3>Restore from a code</h3><textarea id="rt" placeholder="CC1...." aria-label="Paste a backup code" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="wide" id="rb2" style="margin-top:8px">Restore</button><p class="sm" id="rm" aria-live="polite"></p>
     <h2>Start over</h2><div class="stack"><button id="rp2">Redo the placement check</button><button id="wipe" class="bad">Erase all progress</button></div><p class="sm" style="margin-top:22px">Time normal solves in <a href="${TIMER_URL}" target="_blank" rel="noopener">Cube Timer</a>.</p></div>`;
-  bindSw(() => { const y = app.scrollTop; show(); app.scrollTop = y; }); bindImport(); $('#oi').onchange = e => { S.insp = e.target.checked; save(); }; $('#os').onchange = e => { S.sound = e.target.checked; save(); };
+  bindSw(() => { const y = app.scrollTop; show(); app.scrollTop = y; }); bindImport(); $('#oa').onchange = e => { S.auto = e.target.checked; save(); }; $('#oi').onchange = e => { S.insp = e.target.checked; save(); }; $('#os').onchange = e => { S.sound = e.target.checked; save(); };
   $('#bc').onclick = e => { const t = encode(); $('#bt').style.display = ''; $('#bt').value = t; copy(t, e.target, 'Copy backup code'); };
   $('#rb2').onclick = e => { let j; try { j = decode($('#rt').value); } catch (x) { $('#rm').textContent = 'That code is not complete. Copy the whole thing, starting with CC1.'; return; } if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to replace what is here'; $('#rm').textContent = `This code has ${j.solves.length} solve${j.solves.length === 1 ? '' : 's'} and ${Object.keys(j.cs).length} started cases.`; return; } const keep = new Set(j.solves.map(s => s.id)), gone = S.solves.filter(s => !keep.has(s.id)).map(s => s.id); S = Object.assign(fresh(), j, { del: gone }); SC = schemeFor(S.cross); save(); flush(); go('today'); show(); };
   $('#rp2').onclick = () => { S.place = { step: 0 }; S.placed = 0; S.redo = 1; save(); go('start'); };

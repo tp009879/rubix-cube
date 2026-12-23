@@ -54,7 +54,9 @@ class CubeView {
       cv.addEventListener('pointermove', e => { if (!last) return; this.yaw += (e.clientX - last[0]) * .6; this.pitch = Math.max(-80, Math.min(80, this.pitch + (e.clientY - last[1]) * .5)); last = [e.clientX, e.clientY]; this.draw(); });
       for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { last = null; }); } }
   fit() { const r = this.cv.getBoundingClientRect(), d = Math.min(3, window.devicePixelRatio || 1); if (!r.width) return; this.cv.width = Math.round(r.width * d); this.cv.height = Math.round(r.height * d); this.draw(); }
-  draw() { if (this.cv.width) drawCube(this.ctx, this.cv.width, this.cv.height, this.state, this); }
+  draw() { if (!this.cv.width) return; const w = this.sway; drawCube(this.ctx, this.cv.width, this.cv.height, this.state, w ? { ...this, yaw: this.yaw + w[0], pitch: Math.max(-80, Math.min(80, this.pitch + w[1])) } : this); }
+  // one still frame: state s with move m done by the fraction u, seen from a little to the side
+  frame(s, m, u, sway) { this.state = s; this.sway = sway; this.turn = null; if (m) { const [k, n] = m, [ax, t, sg] = MV[k]; this.turn = [ax, t, sg * (n === 3 ? -1 : n) * Math.PI / 2 * u]; } this.draw(); }
   view(y, p) { this.glide = [y, p]; const step = () => { if (!this.glide) return; const dy = this.glide[0] - this.yaw, dp = this.glide[1] - this.pitch; if (Math.abs(dy) + Math.abs(dp) < 1) { [this.yaw, this.pitch] = this.glide; this.glide = null; this.draw(); return; } this.yaw += dy * .2; this.pitch += dp * .2; this.draw(); requestAnimationFrame(step); }; step(); }
   // animate one move from the current state; resolves when finished
   move(m, ms) { this.finish(); const [k, n] = m, [ax, t, sg] = MV[k], q = n === 3 ? -1 : n, total = sg * q * Math.PI / 2, dur = Math.max(1, ms * (n === 2 ? 1.45 : 1)); let t0 = null;
@@ -62,6 +64,6 @@ class CubeView {
       const f = now => { if (t0 === null) t0 = now; const u = Math.min(1, (now - t0) / dur), e = u < .5 ? 2 * u * u : 1 - (2 - 2 * u) ** 2 / 2; if (u >= 1) return this.end(); this.turn = [ax, t, total * e]; this.draw(); this.raf = requestAnimationFrame(f); };
       this.raf = requestAnimationFrame(f); }); }
   finish() { if (this.end) this.end(); }
-  set(s) { this.finish(); this.state = s; this.draw(); }
+  set(s) { this.finish(); this.turn = null; this.sway = null; this.state = s; this.draw(); }
   destroy() { cancelAnimationFrame(this.raf); this.end = null; this.glide = null; this.ro.disconnect(); }
 }
