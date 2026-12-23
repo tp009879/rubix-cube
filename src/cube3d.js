@@ -18,10 +18,10 @@ const rotA = (v, ax, th) => { const c = Math.cos(th), s = Math.sin(th), [x, y, z
 const TAN = n => n[0] ? [[0, 1, 0], [0, 0, 1]] : n[1] ? [[0, 0, 1], [1, 0, 0]] : [[1, 0, 0], [0, 1, 0]];
 const RR = (() => { const o = [], r = .15, e = .43; for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]]) for (let i = 0; i <= 3; i++) { const a = (a0 + i * 30) * Math.PI / 180; o.push([sx * (e - r) + r * Math.cos(a), sy * (e - r) + r * Math.sin(a)]); } return o; })();
 /* look(sticker) -> 0 faded grey, 1 quiet colour, 2 full colour, 3 full colour with a ring */
-function drawCube(ctx, W, H, s, { yaw = -34, pitch = 27, scheme, look = () => 2, turn = null, ring = '#ff2d8a', zoom = 1 }) {
+function drawCube(ctx, W, H, s, { yaw = -34, pitch = 27, scheme, look = () => 2, turn = null, ring = '#ff2d8a', zoom = 1, shift = 0 }) {
   const Y = yaw * Math.PI / 180, P = pitch * Math.PI / 180, D = 11, k = Math.min(W, H) * .186 * zoom * D;
   const cam = v => rotA(rotA(v, 1, Y), 0, P);                       // model -> camera space
-  const scr = v => { const c = cam(v), f = k / (D - c[2]); return [W / 2 + c[0] * f, H / 2 - c[1] * f]; };
+  const scr = v => { const c = cam(v), f = k / (D - c[2]); return [W * (.5 + shift) + c[0] * f, H / 2 - c[1] * f]; };
   const eye = rotA(rotA([0, 0, D], 0, -P), 1, -Y);                   // eye in model space
   ctx.clearRect(0, 0, W, H); ctx.lineJoin = 'round';
   const slabs = [];
